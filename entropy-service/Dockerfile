@@ -33,9 +33,9 @@ RUN curl -fsSL "https://github.com/caddyserver/caddy/releases/download/v${CADDY_
     && dpkg -i /tmp/caddy.deb \
     && rm -f /tmp/caddy.deb
 
-# Install Node.js at .node-version (v24.13.0), pinned + SHA-256 verified
-ARG NODE_VERSION=24.13.0
-ARG NODE_SHA256=6223aad1a81f9d1e7b682c59d12e2de233f7b4c37475cd40d1c89c42b737ffa8
+# Install Node.js at .node-version (v24.22.3), pinned + SHA-256 verified
+ARG NODE_VERSION=24.22.3
+ARG NODE_SHA256=061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2
 RUN curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.gz" -o "/tmp/node-v${NODE_VERSION}-linux-x64.tar.gz" \
     && echo "${NODE_SHA256}  /tmp/node-v${NODE_VERSION}-linux-x64.tar.gz" | sha256sum -c - \
     && tar -xzf "/tmp/node-v${NODE_VERSION}-linux-x64.tar.gz" -C /usr/local --strip-components=1 \

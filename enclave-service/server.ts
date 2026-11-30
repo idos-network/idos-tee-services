@@ -45,8 +45,9 @@ app.use(promBundle({ includeMethod: true, promClient: { collectDefaultMetrics: {
 app.use(helmet());
 app.use(cors());
 // Only encrypt/decrypt carry payloads; every other route gets a small body so it can't be used to exhaust enclave memory.
-app.use(["/encrypt", "/session/decrypt"], express.json({ limit: "32mb" }));
-app.use(express.json({ limit: "16kb" }));
+// inflate: false keeps unauthenticated bodies away from the zlib/brotli decoders (CVE-2026-111497); no client compresses requests.
+app.use(["/encrypt", "/session/decrypt"], express.json({ limit: "32mb", inflate: false }));
+app.use(express.json({ limit: "16kb", inflate: false }));
 
 // SKIP_AUDIENCE_VERIFICATION comes from config.env, which isn't in the PCRs: /attestation
 // also signs it into the document's user_data so a verifier doesn't have to trust the JSON.
