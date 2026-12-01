@@ -1,5 +1,6 @@
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
+import { upstreamDuration } from "../providers/counters.ts";
 import { app, arm, armed, getArmed, resetMocks, upstream, upstreamJson } from "./app.ts";
 import {
   armBody,
@@ -257,5 +258,29 @@ describe("ANY /proxy/:id/*", () => {
       .expect(502);
 
     expect(res.body).toEqual({ error: "Upstream request failed" });
+  });
+
+  it("records per-vendor upstream metrics, including failed calls", async () => {
+    upstreamDuration.reset();
+    const id = await arm();
+    upstream()
+      .mockResolvedValueOnce(upstreamJson(200, {}))
+      .mockRejectedValueOnce(new Error("ECONNRESET"));
+    for (const status of [200, 502]) {
+      const jws = await hostJws({ method: "GET", path: IDENT_PATH });
+      await request(app)
+        .get(`/proxy/${id}${IDENT_PATH}`)
+        .set("Authorization", `Bearer ${jws}`)
+        .expect(status);
+    }
+
+    const res = await request(app).get("/metrics").expect(200);
+    const labels = 'api="iron",vendor_environment="sandbox",method="GET"';
+    expect(res.text).toContain(
+      `proxy_upstream_request_duration_seconds_count{${labels},status="200"} 1`,
+    );
+    expect(res.text).toContain(
+      `proxy_upstream_request_duration_seconds_count{${labels},status="error"} 1`,
+    );
   });
 });

@@ -36,6 +36,10 @@ encoded `/`, `\` or `%` (`%2F`, `%5C`, `%25`) is rejected, since a vendor might 
 allowlist never saw. Limits: at most 64 entries, 256 chars per path and 2 optional `{…}` groups per path
 (path-to-regexp expands each group into 2ⁿ alternatives, compiled on every request).
 
+`iron` is MoonPay Enterprise ([docs](https://dev.enterprise.moonpay.com/overview)), formerly Iron; its API still
+lives on `api.sandbox.iron.xyz` / `api.iron.xyz`. The old MoonPay (`api.moonpay.com`) vendor is gone.
+The host sends `X-API-Version` and, on every POST, `Idempotency-Key` itself; the enclave only adds `X-API-Key`.
+
 ```bash
 curl -sS -X POST "$PROXY_URL/arm" \
   -H "Authorization: Bearer $ARM_TOKEN" \
@@ -44,7 +48,7 @@ curl -sS -X POST "$PROXY_URL/arm" \
     "api": "iron",
     "hostPublicKey": "<hostPublicKey from step 1>",
     "environment": "sandbox",
-    "auth": { "apiKey": "<iron api key>" },
+    "auth": { "apiKey": "<MoonPay Enterprise api key>" },
     "allow": [
       { "method": "GET",  "path": "/api/customers/:id" },
       { "method": "GET",  "path": "/api/customers/:id/external" },
@@ -59,7 +63,6 @@ curl -sS -X POST "$PROXY_URL/arm" \
 Other vendors differ only in `api` + `auth`:
 
 ```jsonc
-{ "api": "moonpay", "auth": { "apiKey": "<moonpay api key>" } }
 { "api": "persona", "auth": { "apiKey": "<persona api key>" } }
 { "api": "sumsub",  "auth": { "appToken": "<sumsub app token>", "secretKey": "<sumsub secret key>" } }
 { "api": "kalshi",  "auth": { "apiKeyId": "<key id>", "privateKeyPem": "-----BEGIN PRIVATE KEY-----\n…" } }
@@ -148,13 +151,26 @@ curl -sS -X DELETE "$PROXY_URL/arm/$ARMED_ID" -H "Authorization: Bearer $ARM_TOK
 
 Rotate a vendor key by arming again and disarming the old id.
 
-## Local run
+## Metrics
 
-```bash
-pnpm install
-# Once: armed records stay encrypted under a key derived from this master key, so reuse it
-openssl rand -base64 96 | tr -d "\n" > .fle_master_key
-DYNAMODB_ARMED_TABLE=… AWS_REGION=… FLE_MASTER_KEY=$(cat .fle_master_key) ARM_TOKENS=dev-token pnpm start
+`GET /metrics` (Prometheus, scraped by Vector) has, besides the express-prom-bundle HTTP metrics and
+Node defaults, one histogram per vendor call:
+
+`proxy_upstream_request_duration_seconds{api, vendor_environment, method, status}`, where `status` is
+the vendor's HTTP status or `error` (timeout, connection failure → the host gets 502). Calls the
+allowlist rejects never reach the vendor and are not counted.
+`vendor_environment` (`production` | `sandbox`) is not called `environment` because vector overwrites that tag with the deployment name.
+
+```promql
+sum by (api) (rate(proxy_upstream_request_duration_seconds_count[5m]))                       # req/s
+sum by (api) (rate(proxy_upstream_request_duration_seconds_sum[5m]))
+  / sum by (api) (rate(proxy_upstream_request_duration_seconds_count[5m]))                   # avg s
+histogram_quantile(0.95, sum by (api, le) (rate(proxy_upstream_request_duration_seconds_bucket[5m])))  # p95
+sum by (api) (rate(proxy_upstream_request_duration_seconds_count{status=~"5..|error"}[5m]))  # errors/s
 ```
 
-`pnpm test` runs without DynamoDB or KMS (both mocked).
+## Local run
+
+The proxy only runs inside a Nitro Enclave: every KMS call carries the enclave's attestation
+(NSM addon), so outside one arming and reading records fail. `pnpm test` runs without DynamoDB,
+KMS or the NSM (all mocked).

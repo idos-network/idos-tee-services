@@ -2,7 +2,6 @@ import type { ArmRequest } from "../../utils/dto.ts";
 import { Iron } from "./iron.ts";
 import { Kalshi } from "./kalshi.ts";
 import { Mock } from "./mock.ts";
-import { Moonpay } from "./moonpay.ts";
 import { Persona } from "./persona.ts";
 import { Sumsub } from "./sumsub.ts";
 import type { UpstreamCall, Vendor } from "./vendor.ts";
@@ -11,7 +10,6 @@ export { ENVIRONMENTS, type Environment, type UpstreamCall, type Vendor } from "
 
 export const vendors = {
   iron: new Iron(),
-  moonpay: new Moonpay(),
   persona: new Persona(),
   sumsub: new Sumsub(),
   kalshi: new Kalshi(),
