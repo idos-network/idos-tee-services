@@ -10,6 +10,6 @@ export const actions = new promClient.Counter({
 export const upstreamDuration = new promClient.Histogram({
   name: "proxy_upstream_request_duration_seconds",
   help: "Duration of forwarded vendor calls",
-  labelNames: ["api", "environment", "method", "status"] as const,
+  labelNames: ["api", "vendor_environment", "method", "status"] as const,
   buckets: [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
 });

@@ -156,9 +156,10 @@ Rotate a vendor key by arming again and disarming the old id.
 `GET /metrics` (Prometheus, scraped by Vector) has, besides the express-prom-bundle HTTP metrics and
 Node defaults, one histogram per vendor call:
 
-`proxy_upstream_request_duration_seconds{api, environment, method, status}`, where `status` is
+`proxy_upstream_request_duration_seconds{api, vendor_environment, method, status}`, where `status` is
 the vendor's HTTP status or `error` (timeout, connection failure → the host gets 502). Calls the
 allowlist rejects never reach the vendor and are not counted.
+`vendor_environment` (`production` | `sandbox`) is not called `environment` because vector overwrites that tag with the deployment name.
 
 ```promql
 sum by (api) (rate(proxy_upstream_request_duration_seconds_count[5m]))                       # req/s

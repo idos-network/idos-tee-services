@@ -115,7 +115,7 @@ app.all(
 
     const endTimer = upstreamDuration.startTimer({
       api: armed.api,
-      environment: armed.environment,
+      vendor_environment: armed.environment,
       method: req.method,
     });
     let upstream: Awaited<ReturnType<typeof forward>>;

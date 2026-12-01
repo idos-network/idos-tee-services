@@ -275,7 +275,7 @@ describe("ANY /proxy/:id/*", () => {
     }
 
     const res = await request(app).get("/metrics").expect(200);
-    const labels = 'api="iron",environment="sandbox",method="GET"';
+    const labels = 'api="iron",vendor_environment="sandbox",method="GET"';
     expect(res.text).toContain(
       `proxy_upstream_request_duration_seconds_count{${labels},status="200"} 1`,
     );
