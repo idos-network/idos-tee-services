@@ -151,6 +151,23 @@ curl -sS -X DELETE "$PROXY_URL/arm/$ARMED_ID" -H "Authorization: Bearer $ARM_TOK
 
 Rotate a vendor key by arming again and disarming the old id.
 
+## Metrics
+
+`GET /metrics` (Prometheus, scraped by Vector) has, besides the express-prom-bundle HTTP metrics and
+Node defaults, one histogram per vendor call:
+
+`proxy_upstream_request_duration_seconds{api, environment, method, status}`, where `status` is
+the vendor's HTTP status or `error` (timeout, connection failure → the host gets 502). Calls the
+allowlist rejects never reach the vendor and are not counted.
+
+```promql
+sum by (api) (rate(proxy_upstream_request_duration_seconds_count[5m]))                       # req/s
+sum by (api) (rate(proxy_upstream_request_duration_seconds_sum[5m]))
+  / sum by (api) (rate(proxy_upstream_request_duration_seconds_count[5m]))                   # avg s
+histogram_quantile(0.95, sum by (api, le) (rate(proxy_upstream_request_duration_seconds_bucket[5m])))  # p95
+sum by (api) (rate(proxy_upstream_request_duration_seconds_count{status=~"5..|error"}[5m]))  # errors/s
+```
+
 ## Local run
 
 The proxy only runs inside a Nitro Enclave: every KMS call carries the enclave's attestation

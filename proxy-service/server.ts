@@ -11,7 +11,7 @@ import helmet from "helmet";
 import { armTokenMiddleware } from "./middleware/arm-token.ts";
 import { hostAuthMiddleware } from "./middleware/host-auth.ts";
 import { validatorMiddleware } from "./middleware/validator.ts";
-import { actions } from "./providers/counters.ts";
+import { actions, upstreamDuration } from "./providers/counters.ts";
 import { type Armed, deleteArmed, storeArmed } from "./providers/db.ts";
 import { forward, isAllowed, resolveUpstreamUrl } from "./providers/proxy.ts";
 import { vendors } from "./providers/vendors/index.ts";
@@ -113,10 +113,17 @@ app.all(
     // Counter only: the "request completed" line already carries method and url (incl. armedId).
     actions.inc({ action: "proxy_request" });
 
+    const endTimer = upstreamDuration.startTimer({
+      api: armed.api,
+      environment: armed.environment,
+      method: req.method,
+    });
     let upstream: Awaited<ReturnType<typeof forward>>;
     try {
       upstream = await forward(armed, req, url);
+      endTimer({ status: upstream.status });
     } catch (error) {
+      endTimer({ status: "error" });
       writeLog("proxy_upstream_failed", {
         armedId: armed.id,
         error: error instanceof Error ? error.message : String(error),
