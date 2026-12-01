@@ -3,17 +3,17 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { app, arm, resetMocks, upstream, upstreamJson } from "../app.ts";
 import { armBody, hostJws } from "../helpers.ts";
 
-describe("moonpay", () => {
+describe("iron", () => {
   beforeEach(resetMocks);
 
-  it("authorizes a call with x-api-key", async () => {
-    const path = "/platform/v1/customers/cus_1";
+  it("authorizes a production call with X-API-Key", async () => {
+    const path = "/api/customers/cus_1";
     const id = await arm(
       armBody({
-        api: "moonpay",
-        environment: "sandbox",
-        auth: { apiKey: "moonpay-secret" },
-        allow: [{ method: "GET", path: "/platform/v1/customers/:id" }],
+        api: "iron",
+        environment: "production",
+        auth: { apiKey: "iron-secret" },
+        allow: [{ method: "GET", path: "/api/customers/:id" }],
       }),
     );
     const jws = await hostJws({ method: "GET", path });
@@ -26,7 +26,7 @@ describe("moonpay", () => {
 
     expect(res.body).toEqual({ data: { id: "cus_1" } });
     const [url, init] = upstream().mock.calls[0] as [string, RequestInit];
-    expect(url).toBe(`https://api.moonpay.com${path}`);
-    expect(new Headers(init.headers).get("x-api-key")).toBe("moonpay-secret");
+    expect(url).toBe(`https://api.iron.xyz${path}`);
+    expect(new Headers(init.headers).get("x-api-key")).toBe("iron-secret");
   });
 });

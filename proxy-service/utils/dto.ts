@@ -76,7 +76,6 @@ const CommonArmSchema = z.object({
 // One variant per vendor: `api` picks the adapter, `auth` is whatever that adapter validates.
 export const ArmRequestSchema = z.discriminatedUnion("api", [
   CommonArmSchema.extend({ api: z.literal("iron"), auth: vendors.iron.auth }),
-  CommonArmSchema.extend({ api: z.literal("moonpay"), auth: vendors.moonpay.auth }),
   CommonArmSchema.extend({ api: z.literal("persona"), auth: vendors.persona.auth }),
   CommonArmSchema.extend({ api: z.literal("sumsub"), auth: vendors.sumsub.auth }),
   CommonArmSchema.extend({ api: z.literal("kalshi"), auth: vendors.kalshi.auth }),

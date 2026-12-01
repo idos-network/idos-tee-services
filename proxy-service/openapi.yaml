@@ -7,7 +7,7 @@ info:
     (`auth`), the `environment` (which selects the vendor origin) and an allowlist of method + path patterns.
     Afterwards the host calls the vendor through `/proxy/{id}/...`, signing
     every request with its key, and the enclave forwards only allowlisted
-    calls after building the vendor authorization (static headers for Iron,
+    calls after building the vendor authorization (static headers for Iron / MoonPay Enterprise,
     per-request signatures for vendors that need them).
   version: 1.0.0
 
@@ -276,7 +276,6 @@ components:
       description: One variant per vendor, discriminated by `api`.
       oneOf:
         - $ref: "#/components/schemas/ArmIronRequest"
-        - $ref: "#/components/schemas/ArmMoonPayRequest"
         - $ref: "#/components/schemas/ArmPersonaRequest"
         - $ref: "#/components/schemas/ArmSumsubRequest"
         - $ref: "#/components/schemas/ArmKalshiRequest"
@@ -285,7 +284,6 @@ components:
         propertyName: api
         mapping:
           iron: "#/components/schemas/ArmIronRequest"
-          moonpay: "#/components/schemas/ArmMoonPayRequest"
           persona: "#/components/schemas/ArmPersonaRequest"
           sumsub: "#/components/schemas/ArmSumsubRequest"
           kalshi: "#/components/schemas/ArmKalshiRequest"
@@ -319,6 +317,7 @@ components:
                 example: /api/identifications/:id
 
     ArmIronRequest:
+      description: MoonPay Enterprise (formerly Iron), https://dev.enterprise.moonpay.com; origins api.sandbox.iron.xyz / api.iron.xyz
       allOf:
         - $ref: "#/components/schemas/ArmCommon"
         - type: object
@@ -330,24 +329,7 @@ components:
             auth:
               type: object
               required: [apiKey]
-              description: Sent as `X-API-Key` on every forwarded call; `X-API-Version` comes from the host
-              properties:
-                apiKey:
-                  type: string
-
-    ArmMoonPayRequest:
-      allOf:
-        - $ref: "#/components/schemas/ArmCommon"
-        - type: object
-          required: [api, auth]
-          properties:
-            api:
-              type: string
-              const: moonpay
-            auth:
-              type: object
-              required: [apiKey]
-              description: Sent as `x-api-key` on every forwarded call
+              description: Sent as `X-API-Key` on every forwarded call; `X-API-Version` and `Idempotency-Key` come from the host
               properties:
                 apiKey:
                   type: string

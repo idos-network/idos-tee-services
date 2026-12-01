@@ -36,6 +36,10 @@ encoded `/`, `\` or `%` (`%2F`, `%5C`, `%25`) is rejected, since a vendor might 
 allowlist never saw. Limits: at most 64 entries, 256 chars per path and 2 optional `{…}` groups per path
 (path-to-regexp expands each group into 2ⁿ alternatives, compiled on every request).
 
+`iron` is MoonPay Enterprise ([docs](https://dev.enterprise.moonpay.com/overview)), formerly Iron; its API still
+lives on `api.sandbox.iron.xyz` / `api.iron.xyz`. The old MoonPay (`api.moonpay.com`) vendor is gone.
+The host sends `X-API-Version` and, on every POST, `Idempotency-Key` itself; the enclave only adds `X-API-Key`.
+
 ```bash
 curl -sS -X POST "$PROXY_URL/arm" \
   -H "Authorization: Bearer $ARM_TOKEN" \
@@ -44,7 +48,7 @@ curl -sS -X POST "$PROXY_URL/arm" \
     "api": "iron",
     "hostPublicKey": "<hostPublicKey from step 1>",
     "environment": "sandbox",
-    "auth": { "apiKey": "<iron api key>" },
+    "auth": { "apiKey": "<MoonPay Enterprise api key>" },
     "allow": [
       { "method": "GET",  "path": "/api/customers/:id" },
       { "method": "GET",  "path": "/api/customers/:id/external" },
@@ -59,7 +63,6 @@ curl -sS -X POST "$PROXY_URL/arm" \
 Other vendors differ only in `api` + `auth`:
 
 ```jsonc
-{ "api": "moonpay", "auth": { "apiKey": "<moonpay api key>" } }
 { "api": "persona", "auth": { "apiKey": "<persona api key>" } }
 { "api": "sumsub",  "auth": { "appToken": "<sumsub app token>", "secretKey": "<sumsub secret key>" } }
 { "api": "kalshi",  "auth": { "apiKeyId": "<key id>", "privateKeyPem": "-----BEGIN PRIVATE KEY-----\n…" } }

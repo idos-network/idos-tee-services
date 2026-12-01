@@ -59,7 +59,7 @@ terminates any running enclave and starts the new one via the service's
 
 `proxy-service` keeps vendor API credentials inside the TEE so the main app only holds what it
 is allowed to call. `POST /arm` (one of the `ARM_TOKENS` from `config.env` as bearer) stores a host
-Ed25519 public key, the vendor (`api: "iron" | "moonpay" | "persona" | "sumsub" | "kalshi"`) with its credentials (`auth`), the
+Ed25519 public key, the vendor (`api: "iron" | "persona" | "sumsub" | "kalshi"`, where `iron` is MoonPay Enterprise) with its credentials (`auth`), the
 vendor `environment` (`production` | `sandbox`, mapped to a vendor origin baked into the image) and an
 allowlist of `{ method, path }` (Express route syntax) as one encrypted blob, and returns
 an `id`; `DELETE /arm/{id}` disarms. The host then calls `ANY /proxy/{id}/<vendor path>` with
