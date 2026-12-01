@@ -236,13 +236,26 @@ components:
       responses:
         "2XX":
           description: Vendor response, passed through
+          headers:
+            X-Proxy-Upstream:
+              $ref: "#/components/headers/XProxyUpstream"
         "4XX":
           description: |
-            Vendor response passed through, or one of the proxy's own:
-            401 invalid host signature, 403 call not in the allowlist,
-            404 unknown armed id (`Error` body).
-        "502":
-          description: Vendor unreachable or timed out
+            Vendor response passed through (with `X-Proxy-Upstream: true`),
+            or one of the proxy's own (without it): 401 invalid host
+            signature, 403 call not in the allowlist, 404 unknown armed id
+            (`Error` body).
+          headers:
+            X-Proxy-Upstream:
+              $ref: "#/components/headers/XProxyUpstream"
+        "5XX":
+          description: |
+            Vendor response passed through (with `X-Proxy-Upstream: true`),
+            or the proxy's own (without it): 502 vendor unreachable or timed
+            out, 500 internal error (`Error` body).
+          headers:
+            X-Proxy-Upstream:
+              $ref: "#/components/headers/XProxyUpstream"
           content:
             application/json:
               schema:
@@ -258,6 +271,13 @@ components:
         type: string
 
   headers:
+    XProxyUpstream:
+      description: |
+        `true` when the status and body come from the vendor. Absent on every
+        response the proxy produced itself.
+      schema:
+        type: string
+        enum: ["true"]
     XRequestId:
       description: Request correlation id (from request or generated).
       schema:

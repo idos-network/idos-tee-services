@@ -131,6 +131,8 @@ app.all(
       return res.status(502).json({ error: "Upstream request failed" });
     }
 
+    // Marks a vendor response; anything without it came from the proxy (or something in front of it).
+    res.set("X-Proxy-Upstream", "true");
     res.status(upstream.status);
     if (upstream.contentType) res.type(upstream.contentType);
     return res.send(upstream.body);

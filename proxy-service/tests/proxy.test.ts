@@ -39,7 +39,8 @@ describe("ANY /proxy/:id/*", () => {
   it("401 without a host signature", async () => {
     const id = await arm();
 
-    await request(app).get(`/proxy/${id}${IDENT_PATH}`).expect(401);
+    const res = await request(app).get(`/proxy/${id}${IDENT_PATH}`).expect(401);
+    expect(res.headers["x-proxy-upstream"]).toBeUndefined();
     expect(upstream()).not.toHaveBeenCalled();
   });
 
@@ -239,6 +240,7 @@ describe("ANY /proxy/:id/*", () => {
       .expect(400);
 
     expect(res.body).toEqual({ code: "invalid_person" });
+    expect(res.headers["x-proxy-upstream"]).toBe("true");
 
     const [url, init] = upstream().mock.calls[0] as [string, RequestInit];
     expect(url).toBe(`${BASE_URL}${path}`);
@@ -258,6 +260,7 @@ describe("ANY /proxy/:id/*", () => {
       .expect(502);
 
     expect(res.body).toEqual({ error: "Upstream request failed" });
+    expect(res.headers["x-proxy-upstream"]).toBeUndefined();
   });
 
   it("records per-vendor upstream metrics, including failed calls", async () => {

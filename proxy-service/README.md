@@ -132,9 +132,10 @@ curl -sS -X POST "$PROXY_URL/proxy/$ARMED_ID$PATH_" \
 The enclave forwards your headers except `Authorization`, adds the vendor authorization
 (`X-API-Key`, `x-api-key`, `Authorization: Bearer`, the `X-App-Access-*` HMAC or the
 `KALSHI-ACCESS-*` signature) and returns the vendor status,
-content type and body unchanged.
+content type and body unchanged, with `X-Proxy-Upstream: true`. A response without that
+header came from the proxy itself (table below), never from the vendor.
 
-| status | meaning                                              |
+| status | meaning (proxy's own, no `X-Proxy-Upstream`)          |
 | ------ | ---------------------------------------------------- |
 | 401    | missing/invalid/expired JWS, or method/path/body mismatch |
 | 403    | method + path not in the allowlist                   |
