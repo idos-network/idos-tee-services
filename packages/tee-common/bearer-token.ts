@@ -34,7 +34,8 @@ export function createBearerTokenMiddleware<Action extends string>(options: {
 
     if (!token || !matchesAnyToken(tokens, token)) {
       writeLog(eventType);
-      return res.status(401).json({ error });
+      // Close rather than drain a body the caller may be trickling in to hold the socket.
+      return res.set("Connection", "close").status(401).json({ error });
     }
 
     return next();

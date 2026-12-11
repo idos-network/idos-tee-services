@@ -12,6 +12,9 @@ export function startServer(app: Express) {
   // closed them first, so Caddy reused a dead socket and answered 502 "broken pipe".
   // Node must be the side that outlives the proxy's idle timeout.
   server.keepAliveTimeout = 130_000;
+  // Whole-request deadline (Node default 5m): a client trickling a body to hold the socket
+  // is cut off after 60s, heartbeats or not. Still ~0.5 MB/s for the 32mb body limit.
+  server.requestTimeout = 60_000;
 
   server.on("error", (err) => {
     if ("code" in err && err.code === "EADDRINUSE") {
