@@ -243,7 +243,8 @@ components:
           description: |
             Vendor response passed through (with `X-Proxy-Upstream: true`),
             or one of the proxy's own (without it): 401 invalid host
-            signature, 403 call not in the allowlist, 404 unknown armed id
+            signature, 403 call not in the allowlist or from an address
+            other than the armed `sourceIp`, 404 unknown armed id
             (`Error` body).
           headers:
             X-Proxy-Upstream:
@@ -321,6 +322,11 @@ components:
           type: string
           enum: [production, sandbox]
           description: Selects the vendor origin baked into the enclave (providers/vendors/)
+        sourceIp:
+          type: string
+          description: |
+            Optional IPv4 or IPv6 address. When set, `/proxy/{id}/...` answers 403
+            to calls from any other client address.
         allow:
           type: array
           minItems: 1

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { BlockList, isIPv4 } from "node:net";
 import { bearerToken } from "@idos/tee-common/bearer-token.ts";
 import { traced } from "@idos/tee-common/telemetry.ts";
 import type { RequestHandler } from "express";
@@ -28,6 +29,11 @@ export function hostAuthMiddleware(): RequestHandler {
       return res.status(404).json({ error: "Armed id not found" });
     }
 
+    if (armed.sourceIp && !isSameIp(armed.sourceIp, req.ip)) {
+      writeLog("proxy_forbidden", { armedId, error: "source ip", ip: req.ip });
+      return res.status(403).json({ error: "Source address not allowed" });
+    }
+
     const jws = bearerToken(req.header("authorization"));
     if (!jws) {
       writeLog("proxy_unauthorized", { armedId, error: "missing bearer" });
@@ -47,6 +53,14 @@ export function hostAuthMiddleware(): RequestHandler {
     res.locals.upstreamPath = path;
     return next();
   };
+}
+
+/** Address equality that ignores IPv6 spelling and matches IPv4 against its `::ffff:` form. */
+function isSameIp(expected: string, ip: string | undefined): boolean {
+  if (!ip) return false;
+  const list = new BlockList();
+  list.addAddress(expected, isIPv4(expected) ? "ipv4" : "ipv6");
+  return list.check(ip, isIPv4(ip) ? "ipv4" : "ipv6");
 }
 
 /** Returns a reason string when the JWS is not valid for this exact request, null when it is. */

@@ -126,6 +126,16 @@ describe("POST /arm", () => {
       .expect(400);
   });
 
+  it("400 for a sourceIp that is not an IP address", async () => {
+    const res = await request(app)
+      .post("/arm")
+      .set("Authorization", `Bearer ${ARM_TOKEN}`)
+      .send(armBody({ sourceIp: "example.com" }))
+      .expect(400);
+
+    expect(res.body.details).toEqual([expect.objectContaining({ path: "sourceIp" })]);
+  });
+
   it("stores the armed record and returns its id", async () => {
     const id = await arm();
 

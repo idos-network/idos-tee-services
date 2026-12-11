@@ -55,6 +55,8 @@ const CommonArmSchema = z.object({
     .refine((x) => !isSmallOrderEd25519(x), { message: "Not a usable Ed25519 public key" }),
   // Picks the vendor origin from its adapter; the host never supplies a URL.
   environment: z.enum(ENVIRONMENTS),
+  // When set, /proxy answers 403 to any client address (req.ip) other than this one.
+  sourceIp: z.union([z.ipv4(), z.ipv6()]).optional(),
   allow: z
     .array(
       z.object({
