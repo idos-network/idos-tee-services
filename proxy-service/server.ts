@@ -34,10 +34,8 @@ app.set("trust proxy", "loopback");
 app.use(promBundle({ includeMethod: true, promClient: { collectDefaultMetrics: {} } }));
 app.use(helmet());
 app.use(cors());
-// Proxied bodies are forwarded byte-for-byte (and hashed for the host signature), so keep them raw.
-app.use("/proxy", express.raw({ type: () => true, limit: "32mb", inflate: false }));
-// Only /proxy carries big payloads; everything else (arm) is small and runs before auth.
-app.use(express.json({ limit: "100kb" }));
+// Bodies are read only after auth, so anonymous callers cannot hold sockets by trickling one in:
+// /proxy reads its raw body inside hostAuthMiddleware, POST /arm parses JSON after the arm token.
 
 app.get("/", (_req, res) => {
   res.status(200).json({ message: "Proxy Service is running" });
@@ -75,6 +73,7 @@ app.get("/attestation", attestationLimiter, (req, res) => {
 app.post(
   "/arm",
   armTokenMiddleware(),
+  express.json({ limit: "100kb" }),
   validatorMiddleware(ArmRequestSchema),
   async (_req, res: Response<any, { validatedBody: ArmRequest }>) => {
     const id = crypto.randomUUID();
@@ -100,7 +99,7 @@ app.delete("/arm/:id", armTokenMiddleware(), async (req, res) => {
 
 app.all(
   "/proxy/:id/{*path}",
-  hostAuthMiddleware(),
+  ...hostAuthMiddleware(),
   async (req, res: Response<any, { armed: Armed; upstreamPath: string }>) => {
     const { armed, upstreamPath } = res.locals;
 
