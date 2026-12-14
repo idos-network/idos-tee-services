@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
+import { createServer } from "node:http";
 import jwt from "jsonwebtoken";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
@@ -28,7 +29,11 @@ vi.mock("../providers/db.ts", () => ({
 
 import * as db from "../providers/db.ts";
 
-import app from "../server.ts";
+import expressApp from "../server.ts";
+
+// supertest's own app.listen(0) binds [::] but connects to 127.0.0.1: on macOS another process can
+// hold 127.0.0.1 on the same port, and a request then lands there (random 404s).
+const app = createServer(expressApp).listen(0, "127.0.0.1").unref();
 
 describe("FaceSign Entropy API", () => {
   it("missing token", async () => {

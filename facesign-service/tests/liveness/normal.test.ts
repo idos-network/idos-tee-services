@@ -4,8 +4,8 @@ import { ObjectId } from "mongodb";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import * as db from "../../providers/db.ts";
-import app from "../../server.ts";
 import * as logs from "../../utils/logger-context.ts";
+import { app } from "../utils/app.ts";
 import { relayAuthorizationHeader } from "../utils/helper.ts";
 import {
   processRequestErrorHandler,
