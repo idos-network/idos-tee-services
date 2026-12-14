@@ -244,7 +244,7 @@ components:
             Vendor response passed through (with `X-Proxy-Upstream: true`),
             or one of the proxy's own (without it): 401 invalid host
             signature, 403 call not in the allowlist or from an address
-            other than the armed `sourceIp`, 404 unknown armed id
+            outside the armed `sourceIp`, 404 unknown armed id
             (`Error` body).
           headers:
             X-Proxy-Upstream:
@@ -325,8 +325,9 @@ components:
         sourceIp:
           type: string
           description: |
-            Optional IPv4 or IPv6 address. When set, `/proxy/{id}/...` answers 403
-            to calls from any other client address.
+            Optional IPv4 or IPv6 address, or CIDR range (e.g. `203.0.113.0/24`,
+            `2001:db8::/48`). When set, `/proxy/{id}/...` answers 403 to calls
+            from any client address outside it.
         allow:
           type: array
           minItems: 1

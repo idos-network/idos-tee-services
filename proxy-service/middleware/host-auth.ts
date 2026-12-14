@@ -29,7 +29,7 @@ export function hostAuthMiddleware(): RequestHandler {
       return res.status(404).json({ error: "Armed id not found" });
     }
 
-    if (armed.sourceIp && !isSameIp(armed.sourceIp, req.ip)) {
+    if (armed.sourceIp && !isAllowedIp(armed.sourceIp, req.ip)) {
       writeLog("proxy_forbidden", { armedId, error: "source ip", ip: req.ip });
       return res.status(403).json({ error: "Source address not allowed" });
     }
@@ -55,11 +55,17 @@ export function hostAuthMiddleware(): RequestHandler {
   };
 }
 
-/** Address equality that ignores IPv6 spelling and matches IPv4 against its `::ffff:` form. */
-function isSameIp(expected: string, ip: string | undefined): boolean {
+/**
+ * True when `ip` is the address or inside the CIDR range `allowed`. Ignores IPv6 spelling and
+ * matches IPv4 against its `::ffff:` form.
+ */
+function isAllowedIp(allowed: string, ip: string | undefined): boolean {
   if (!ip) return false;
+  const [address = "", prefix] = allowed.split("/");
+  const type = isIPv4(address) ? "ipv4" : "ipv6";
   const list = new BlockList();
-  list.addAddress(expected, isIPv4(expected) ? "ipv4" : "ipv6");
+  if (prefix === undefined) list.addAddress(address, type);
+  else list.addSubnet(address, Number(prefix), type);
   return list.check(ip, isIPv4(ip) ? "ipv4" : "ipv6");
 }
 
