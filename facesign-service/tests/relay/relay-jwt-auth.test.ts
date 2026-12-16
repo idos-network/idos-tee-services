@@ -1,6 +1,6 @@
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import app from "../../server.ts";
+import { app } from "../utils/app.ts";
 import { makeRelayBearerToken } from "../utils/helper.ts";
 import { sessionStartHandler } from "../utils/msw-handlers.ts";
 import { server } from "../utils/msw-server.ts";

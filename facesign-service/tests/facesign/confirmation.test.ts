@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import * as db from "../../providers/db.ts";
-import app from "../../server.ts";
+import { app } from "../utils/app.ts";
 import { GROUP_NAME, makeNewUserConfirmationToken } from "../utils/helper.ts";
 import { requestCapture, searchHandler } from "../utils/msw-handlers.ts";
 import { server } from "../utils/msw-server.ts";

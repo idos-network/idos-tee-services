@@ -1,8 +1,8 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: Test files often need any
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
-import app from "../../server.ts";
 import * as logs from "../../utils/logger-context.ts";
+import { app } from "../utils/app.ts";
 import { relayAuthorizationHeader } from "../utils/helper.ts";
 import { match3d2dIdHandler, requestCapture } from "../utils/msw-handlers.ts";
 import { server } from "../utils/msw-server.ts";
