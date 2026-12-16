@@ -146,6 +146,46 @@ describe("ANY /proxy/:id/*", () => {
       .expect(401);
   });
 
+  it.each([
+    ["address", "203.0.113.7", "203.0.113.8"],
+    ["IPv4 /32", "203.0.113.7/32", "203.0.113.8"],
+    ["IPv4 /24", "203.0.113.0/24", "203.0.114.1"],
+    ["IPv6 /48", "2001:db8:1::/48", "2001:db8:2::1"],
+    ["IPv4 range, IPv6 client", "203.0.113.0/24", "2001:db8::1"],
+  ])("403 from a client outside the armed sourceIp (%s)", async (_name, sourceIp, clientIp) => {
+    const id = await arm(armBody({ sourceIp }));
+    const jws = await hostJws({ method: "GET", path: IDENT_PATH });
+
+    const res = await request(app)
+      .get(`/proxy/${id}${IDENT_PATH}`)
+      .set("Authorization", `Bearer ${jws}`)
+      .set("X-Forwarded-For", clientIp)
+      .expect(403);
+    expect(res.headers["x-proxy-upstream"]).toBeUndefined();
+    expect(upstream()).not.toHaveBeenCalled();
+  });
+
+  // X-Forwarded-For is trusted only from loopback (trust proxy), which is where supertest connects from.
+  it.each([
+    ["IPv4", "203.0.113.7", "203.0.113.7"],
+    ["IPv4 as IPv4-mapped IPv6", "203.0.113.7", "::ffff:203.0.113.7"],
+    ["IPv6 spelled differently", "2001:db8:0:0:0:0:0:1", "2001:db8::1"],
+    ["IPv4 /32", "203.0.113.7/32", "203.0.113.7"],
+    ["IPv4 /24", "203.0.113.0/24", "203.0.113.200"],
+    ["IPv4 /24, IPv4-mapped client", "203.0.113.0/24", "::ffff:203.0.113.200"],
+    ["IPv6 /48", "2001:db8:1::/48", "2001:db8:1:ffff::5"],
+  ])("forwards a call from the armed sourceIp (%s)", async (_name, sourceIp, clientIp) => {
+    const id = await arm(armBody({ sourceIp }));
+    const jws = await hostJws({ method: "GET", path: IDENT_PATH });
+    upstream().mockResolvedValueOnce(upstreamJson(200, {}));
+
+    await request(app)
+      .get(`/proxy/${id}${IDENT_PATH}`)
+      .set("Authorization", `Bearer ${jws}`)
+      .set("X-Forwarded-For", clientIp)
+      .expect(200);
+  });
+
   it("403 when method + path are not in the allowlist", async () => {
     const id = await arm();
     const path = "/api/identifications/ident-123/archive";

@@ -12,6 +12,7 @@ chronyc
 chronyd
 ciphertext
 ciphertexts
+cidrv
 cmdport
 cooldown
 COSE

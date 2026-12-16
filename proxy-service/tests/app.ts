@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import type { NextFunction, Request, Response } from "express";
 import request from "supertest";
 import type { Mock } from "vitest";
@@ -32,9 +33,9 @@ vi.mock("../providers/db.ts", () => ({
   deleteArmed: mocks.deleteArmed,
 }));
 
-const { default: app } = await import("../server.ts");
+const { default: expressApp } = await import("../server.ts");
 
-app.use((err: Error, _req: Request, res: Response, next: NextFunction) => {
+expressApp.use((err: Error, _req: Request, res: Response, next: NextFunction) => {
   if (err) {
     console.error(err);
     res.status(500).json({ error: "Internal server error" });
@@ -42,6 +43,10 @@ app.use((err: Error, _req: Request, res: Response, next: NextFunction) => {
     next();
   }
 });
+
+// supertest's own app.listen(0) binds [::] but connects to 127.0.0.1: on macOS another process can
+// hold 127.0.0.1 on the same port, and a request then lands there (random 404s, a short 429 window).
+const app = createServer(expressApp).listen(0, "127.0.0.1").unref();
 
 export { app };
 

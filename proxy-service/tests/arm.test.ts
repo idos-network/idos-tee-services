@@ -126,6 +126,19 @@ describe("POST /arm", () => {
       .expect(400);
   });
 
+  it.each(["example.com", "203.0.113.0/33", "2001:db8::/129"])(
+    "400 for a sourceIp that is not an address or CIDR range (%s)",
+    async (sourceIp) => {
+      const res = await request(app)
+        .post("/arm")
+        .set("Authorization", `Bearer ${ARM_TOKEN}`)
+        .send(armBody({ sourceIp }))
+        .expect(400);
+
+      expect(res.body.details).toEqual([expect.objectContaining({ path: "sourceIp" })]);
+    },
+  );
+
   it("stores the armed record and returns its id", async () => {
     const id = await arm();
 
