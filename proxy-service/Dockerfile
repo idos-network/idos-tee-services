@@ -15,8 +15,8 @@ COPY packages/nitro-nsm/Cargo.toml packages/nitro-nsm/Cargo.lock ./
 COPY packages/nitro-nsm/src ./src
 RUN cargo build --release --locked
 
-# Base runtime image: Node at .node-version (v24.22.3) on Alpine.
-FROM node:24.22.3-alpine3.23@sha256:3946fb783fdce8a2812136ea694bc95c698c4f4096f3fd18568dc27a8ac389dc
+# Base runtime image: Node at .node-version (v26.15.1) on Alpine.
+FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f
 
 # bash: run.ash and shared/*.ash; openssl: shared/aws.ash and nitro-nsm/kms-decrypt.ts.
 RUN apk add --no-cache \
