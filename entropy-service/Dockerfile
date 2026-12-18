@@ -44,7 +44,8 @@ RUN curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-l
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable
+# Node 25+ no longer bundles Corepack
+RUN npm install -g corepack@0.37.0 && corepack enable
 
 WORKDIR /app
 

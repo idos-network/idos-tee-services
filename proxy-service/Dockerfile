@@ -49,7 +49,8 @@ RUN curl -fsSL "https://github.com/caddyserver/caddy/releases/download/v${CADDY_
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable
+# Node 25+ no longer bundles Corepack
+RUN npm install -g corepack@0.37.0 && corepack enable
 
 WORKDIR /app
 
