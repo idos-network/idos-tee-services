@@ -208,7 +208,7 @@ index 7880f4c..e040612 100644
      }
  
 diff --git a/src/main/java/com/facetec/facetecserver/database/MongoDatabase.java b/src/main/java/com/facetec/facetecserver/database/MongoDatabase.java
-index 57dcd32..1ac1ba6 100644
+index 57dcd32..b191380 100644
 --- a/src/main/java/com/facetec/facetecserver/database/MongoDatabase.java
 +++ b/src/main/java/com/facetec/facetecserver/database/MongoDatabase.java
 @@ -13,10 +13,15 @@ import com.mongodb.client.MongoClient;
@@ -238,20 +238,21 @@ index 57dcd32..1ac1ba6 100644
 +    public static final String KEY_DB = "facetec-server-encryption";
 +    public static final String KEY_COLLECTION = "__keyVault";
 +    public static final String KEY_VAULT_NAMESPACE = KEY_DB + "." + KEY_COLLECTION;
-+    public static final String KEY_ALIAS = "fle-images-encryption";
++    public static final String KEY_ALIAS = "fle-images-encryption-v2";
 +
      public MongoDatabase(ServerConfig serverConfig) {
          this.serverConfig = serverConfig;
      }
-@@ -86,6 +99,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -86,6 +99,8 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
              collection.find(query).first();
  
              ensureIndexes();
-+            ensureFleKey();
++            // Finding the data key doesn't open it, encrypting does: a wrong master key stops the start.
++            encrypt(new byte[0]);
  
              return true;
          }
-@@ -786,7 +800,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -786,7 +801,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
              throw new FaceTecServerExpectedException("A Record could not be found for the Enrollment.", externalDatabaseRefID);
          }
  
@@ -260,7 +261,7 @@ index 57dcd32..1ac1ba6 100644
              Document data = (Document) result.get("data");
  
              if (data != null && data.containsKey("faceMap")) {
-@@ -799,13 +813,53 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -799,13 +814,53 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
  
                  ByteWrapper faceMapWrapper = new ByteWrapper(faceMapString);
  
@@ -318,7 +319,7 @@ index 57dcd32..1ac1ba6 100644
                  return new EnrollmentRecord(true, externalDatabaseRefID, objectIdStringFromRecord, faceMapWrapper, auditTrailImageWrapper);
              }
              else {
-@@ -822,7 +876,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -822,7 +877,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
      //
  
      // Driver function for storing Session History Data and Session Request results if available.
@@ -327,7 +328,7 @@ index 57dcd32..1ac1ba6 100644
          boolean success = false;
          boolean successfullyStoredSessionHistoryIfAvailable = true;
          boolean successfullyStoredResultIfAvailable = true;
-@@ -836,15 +890,15 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -836,15 +891,15 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
          if (requestResult.hasResult()) {
              // Store Liveness 3D Session.
              if (requestResponse instanceof Liveness3DResponseV10) {
@@ -346,7 +347,7 @@ index 57dcd32..1ac1ba6 100644
              }
              // Store Photo ID Scan Session.
              else if (requestResponse instanceof IDScanOnlyResponseV10) {
-@@ -852,7 +906,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -852,7 +907,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
              }
              // Store Match 3D:2D ID Scan Session.
              else if (requestResponse instanceof Match3D2DIDScanResponseV10) {
@@ -355,7 +356,7 @@ index 57dcd32..1ac1ba6 100644
              }
          }
          success = successfullyStoredResultIfAvailable && successfullyStoredSessionHistoryIfAvailable;
-@@ -923,12 +977,17 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -923,12 +978,17 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
      }
  
      // Add the 3D Liveness result to the Database.
@@ -375,7 +376,7 @@ index 57dcd32..1ac1ba6 100644
              Document mainDoc = getMongoDocFromObjectWithSanitization(requestResponse, faceMapCoreDBData, "/liveness-3d");
  
              // Add Session type for reference.
-@@ -952,7 +1011,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -952,7 +1012,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
      }
  
      // Add the 3D Enrollment result to the Database.
@@ -384,7 +385,7 @@ index 57dcd32..1ac1ba6 100644
          boolean recordStoredSuccessfully;
  
          // Check if External Database Ref ID is already enrolled.
-@@ -975,7 +1034,12 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -975,7 +1035,12 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
              }
  
              // Create an object that houses the 3D FaceMap and Response Blob.
@@ -398,7 +399,7 @@ index 57dcd32..1ac1ba6 100644
              Document mainDoc = getMongoDocFromObjectWithSanitization(requestResponse, faceMapCoreDBData, "/enrollment-3d");
  
              // Add Session type for reference.
-@@ -1002,13 +1066,18 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -1002,13 +1067,18 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
      }
  
      // Add the Match 3D:3D result to the Database.
@@ -419,7 +420,7 @@ index 57dcd32..1ac1ba6 100644
              Document mainDoc = getMongoDocFromObjectWithSanitization(requestResponse, faceMapCoreDBData, "/match-3d-3d");
  
              // Add Session type for reference.
-@@ -1085,10 +1154,11 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -1085,10 +1155,11 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
      }
  
      // Add the Photo ID Match Session result to the Database.
@@ -432,7 +433,7 @@ index 57dcd32..1ac1ba6 100644
              FaceTecMatch3D2DIDScanResultV10 match3D2DIDScanResult = requestResult.getMatch3D2DIDScanResult();
  
              // Parse the IDScan images and document data from the result.
-@@ -1184,6 +1254,12 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -1184,6 +1255,12 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
          // Session History Data need an index on launchId.
          mongoClient.getDatabase(serverConfig.mongoDBDatabaseName).getCollection(SessionHistoryDataTable).createIndex(Indexes.ascending(LaunchIDKey), indexOptions);
  
@@ -445,7 +446,7 @@ index 57dcd32..1ac1ba6 100644
          // FaceMap Hash Collection needs an index on the hash property for fast lookup.
          mongoClient.getDatabase(serverConfig.mongoDBDatabaseName).getCollection(FaceMapHashTable).createIndex(Indexes.ascending(FaceMapHashKey), indexOptions);
  
-@@ -1222,6 +1298,85 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -1222,6 +1299,73 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
          createIndexAsyncExecutor.shutdown();
      }
  
@@ -458,10 +459,9 @@ index 57dcd32..1ac1ba6 100644
 +                    .applyConnectionString(new ConnectionString(serverConfig.mongoDBURI))
 +                    .build();
 +
-+            // https://www.mongodb.com/docs/manual/core/csfle/tutorials/aws/aws-automatic/?language-no-dependencies=java-sync#create-a-new-data-encryption-key
-+            // check Authenticate with IAM Roles in Production
-+            Map<String, Map<String, Object>> kmsProviders = new HashMap<>();
-+            kmsProviders.put("aws", new HashMap<>());
++            // 96-byte master key, decrypted with the enclave's attestation at boot.
++            Map<String, Map<String, Object>> kmsProviders = Map.of(
++                    "local", Map.of("key", Base64.getDecoder().decode(serverConfig.fleMasterKey)));
 +
 +            ClientEncryptionSettings ces = ClientEncryptionSettings.builder()
 +                    .keyVaultMongoClientSettings(mcs)
@@ -492,19 +492,8 @@ index 57dcd32..1ac1ba6 100644
 +                return existing.getBinary("_id");
 +            }
 +
-+            FaceTecLogging.info("-> Creating fle key " + serverConfig.fleAwsKeyArn);
-+            FaceTecLogging.info("-> Creating fle region " + serverConfig.fleAwsRegion);
-+
-+            DataKeyOptions opts = new DataKeyOptions()
-+                    .masterKey(new BsonDocument()
-+                            .append("key",
-+                                    new BsonString(serverConfig.fleAwsKeyArn))
-+                            .append("region",
-+                                    new BsonString(serverConfig.fleAwsRegion)))
-+                    .keyAltNames(List.of(KEY_ALIAS));
-+
 +            FaceTecLogging.info("-> Creating a data key...");
-+            return enc.createDataKey("aws", opts);
++            return enc.createDataKey("local", new DataKeyOptions().keyAltNames(List.of(KEY_ALIAS)));
 +        } catch (MongoException e) {
 +            FaceTecLogging.log(e.getMessage());
 +            throw new MongoException("FLE keys can't be saved, of mongo exception: " + e.toString());
@@ -531,7 +520,7 @@ index 57dcd32..1ac1ba6 100644
      // Wrapper function to insert a document to main collection.
      public boolean insertDoc(Document collectionDoc) {
          return insertDoc(collectionDoc, MAIN_COLLECTION_NAME);
-@@ -1492,7 +1647,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -1492,7 +1636,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
          return mainDoc;
      }
  
@@ -540,7 +529,7 @@ index 57dcd32..1ac1ba6 100644
          // Update path for Dashboard.
          Document callData = Document.parse(FaceTecServerState.gson.toJson(requestResponse.httpCallInfo));
          callData.put("path", dashboardPath);
-@@ -1505,7 +1660,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -1505,7 +1649,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
          sanitizeObjectFromNoticeAndUpdateDate(mainDoc, requestResponse.httpCallInfo);
  
          // Get the JSON serializable object from the faceMapCoreDBData, then get the JSON, then get the document and put it on the mainDoc.
@@ -549,7 +538,7 @@ index 57dcd32..1ac1ba6 100644
  
          return mainDoc;
      }
-@@ -1578,7 +1733,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -1578,7 +1722,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
      }
  
      // Store Cancelled session in Database.
@@ -558,7 +547,7 @@ index 57dcd32..1ac1ba6 100644
          // Create records out of FaceTecRequestSessionHistoryResult objects for Liveness 3D and Match 3D3D Sessions.
          if (sessionHistoryFromCancelledSession.sessionHistoryRetrievalStatus == FaceTecSessionHistoryRetrievalStatus.RETRIEVED) {
              Document mainDoc;
-@@ -1589,20 +1744,29 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -1589,20 +1733,29 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
                      return;
                  }
  
@@ -594,7 +583,7 @@ index 57dcd32..1ac1ba6 100644
          AdditionalSessionDataV10 additionalSessionDataV10 = new AdditionalSessionDataV10(result.sessionMetadata);
          FaceTecResponseResult responseResult = new FaceTecResponseResult(false,  null, null, null);
  
-@@ -1615,7 +1779,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -1615,7 +1768,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
          }
  
          // Create CancelledSessionDatabaseRecord to organize the data.
@@ -603,7 +592,7 @@ index 57dcd32..1ac1ba6 100644
  
          // Create Document object that we can store in the Database.
          Document mainDoc = Document.parse(FaceTecServerState.gson.toJson(record));
-@@ -1636,9 +1800,9 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -1636,9 +1789,9 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
      }
  
      // Helper function to create a Document object from the FaceTecMatch3D3DSessionHistory result.
@@ -615,7 +604,7 @@ index 57dcd32..1ac1ba6 100644
          AdditionalSessionDataV10 additionalSessionDataV10 = new AdditionalSessionDataV10(result.sessionMetadata);
          FaceTecResponseResult responseResult = new FaceTecResponseResult(result.livenessStatus == FaceTecLiveness3DStatus.LIVENESS_PROVEN, result.matchLevel.ordinal(), null, null);
          CallMetadata callMetadata = new CallMetadata("/match-3d-3d");
-@@ -1653,7 +1817,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
+@@ -1653,7 +1806,7 @@ public class MongoDatabase extends FaceTecDatabase implements FaceTecDatabaseV9,
          }
  
          // Create CancelledSessionDatabaseRecord to organize the data.
@@ -720,7 +709,7 @@ index 4dcb018..3e0bb66 100644
                      searchDatabaseExportRootDirectory, search3D3DAccessibilityDatabaseRootDirectory, search3D2DFacePortraitDatabaseRootDirectory, search3D2DKioskPOSDatabaseRootDirectory,
                      search2D2DIDScanPhotoDatabaseRootDirectory, search2D2DProfilePicDatabaseRootDirectory, search2D2DFacePortraitDatabaseRootDirectory, bucketName, faceMapsDirectory, auditTrailImagesDirectory, ocrTemplatesRootDirectory, urcTemplatesRootDirectory, initializeForPostmanTestSuiteWithServer,
 diff --git a/src/main/java/com/facetec/facetecserver/helpers/ServerConfig.java b/src/main/java/com/facetec/facetecserver/helpers/ServerConfig.java
-index 9a0876a..fb55c30 100644
+index 9a0876a..09e3c7e 100644
 --- a/src/main/java/com/facetec/facetecserver/helpers/ServerConfig.java
 +++ b/src/main/java/com/facetec/facetecserver/helpers/ServerConfig.java
 @@ -15,6 +15,8 @@ public class ServerConfig {
@@ -732,12 +721,11 @@ index 9a0876a..fb55c30 100644
      public final boolean enableDebugLogging;
  
      public final String usageLogServerUri;
-@@ -72,12 +74,16 @@ public class ServerConfig {
+@@ -72,12 +74,15 @@ public class ServerConfig {
  
      public final FaceTecMatchLevel minimumMatchLevel3D2DMatching;
  
-+    public final String fleAwsRegion;
-+    public final String fleAwsKeyArn;
++    public final String fleMasterKey;
 +
      public ServerConfig(
              String database,
@@ -749,7 +737,7 @@ index 9a0876a..fb55c30 100644
              boolean enableDebugLogging,
              String deviceKeyIdentifier,
              String serverKey,
-@@ -139,6 +145,7 @@ public class ServerConfig {
+@@ -139,6 +144,7 @@ public class ServerConfig {
  
          this.serverBaseURL = serverBaseURL;
          this.serverPort = serverPort;
@@ -757,13 +745,12 @@ index 9a0876a..fb55c30 100644
          this.enableDebugLogging = enableDebugLogging;
  
          this.usageLogServerUri = usageLogServerUri;
-@@ -212,5 +219,8 @@ public class ServerConfig {
+@@ -212,5 +218,7 @@ public class ServerConfig {
          ArrayList<String> officialIDPhotoQualityValidationChecksEnabledTemp = new ArrayList<>(officialIDPhotoQualityValidationChecksEnabledStringList);
          this.officialIDPhotoQualityValidationChecksEnabled = officialIDPhotoQualityValidationChecksEnabledTemp.toArray(new String[0]);
          this.shouldSaveOriginalSessionRequests = shouldSaveOriginalSessionRequests;
 +
-+        this.fleAwsKeyArn = System.getenv("AWS_KMS_FLE_ARN");
-+        this.fleAwsRegion = System.getenv("AWS_REGION");
++        this.fleMasterKey = System.getenv("FLE_MASTER_KEY");
      }
  }
 diff --git a/src/main/java/com/facetec/facetecserver/jsonobjects/primitives/CallMetadata.java b/src/main/java/com/facetec/facetecserver/jsonobjects/primitives/CallMetadata.java

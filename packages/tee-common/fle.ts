@@ -42,29 +42,42 @@ interface Encryption<KeyId, Bin> {
   decrypt<T>(value: Bin): Promise<T>;
 }
 
-export interface FleOptions<Client extends KeyVaultClient, Credentials, KeyId, Bin> {
+export type FleOptions<Client extends KeyVaultClient, Credentials, KeyId, Bin> = {
   client: Client;
   ClientEncryption: new (
     client: Client,
     options: {
       keyVaultNamespace: string;
-      kmsProviders: { aws: Record<string, never> };
-      credentialProviders: { aws: Credentials };
+      kmsProviders: { aws: Record<string, never> } | { local: { key: Buffer } };
+      credentialProviders?: { aws: Credentials };
       keyExpirationMS: number;
     },
   ) => Encryption<KeyId, Bin>;
-  credentialsProvider: Credentials;
   /** Database holding the `__keyVault` collection. */
   keyDb: string;
   keyAlias: string;
-  /** KMS key used to create the vault and data key when missing. Without it they must already exist. */
-  masterKey?: { key: string; region: string };
   /** Pass the driver's Binary to let decrypt() take any shape the ciphertext was stored in. */
   Binary?: new (
     buffer: Buffer,
     subType: number,
   ) => Bin;
-}
+} & (
+  | {
+      credentialsProvider: Credentials;
+      /** KMS key used to create the vault and data key when missing. Without it they must already exist. */
+      masterKey?: { key: string; region: string };
+      localMasterKey?: undefined;
+    }
+  | {
+      /**
+       * 96-byte master key of the `local` provider, used instead of KMS: libmongocrypt's KMS Decrypt
+       * can't carry an attestation, so the host role could make the same call. The vault and the
+       * data key must already exist.
+       */
+      localMasterKey: Buffer;
+      masterKey?: undefined;
+    }
+);
 
 type ExtendedJsonBinary = { $binary?: { base64?: string; subType: string } };
 type SerializedBinary = { type?: number; data?: number[] };
@@ -94,8 +107,9 @@ export function createFle<Client extends KeyVaultClient, Credentials, KeyId, Bin
     clientEncryption ??= new options.ClientEncryption(client, {
       keyVaultNamespace,
       keyExpirationMS: KEY_EXPIRATION_MS,
-      kmsProviders: { aws: {} },
-      credentialProviders: { aws: options.credentialsProvider },
+      ...(options.localMasterKey
+        ? { kmsProviders: { local: { key: options.localMasterKey } } }
+        : { kmsProviders: { aws: {} }, credentialProviders: { aws: options.credentialsProvider } }),
     });
 
     return clientEncryption;
