@@ -1,5 +1,6 @@
 //
 // This script is used to repopulate the 3d-db with users from our own DB
+// It needs FLE_MASTER_KEY, the base64 content of /run/secrets/fle_master_key in the enclave
 //
 
 import { GROUP_NAME } from "../env.ts";

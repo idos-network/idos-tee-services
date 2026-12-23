@@ -65,6 +65,10 @@ aws s3 sync s3://$FACETEC_SDK_BUCKET/FaceTec-Server-Webservice/FaceTec-Server-We
 # Generate-once secrets (shared/aws.ash), decrypted with attestation into /run/secrets
 generate_once facesign facetec_private_key.pem "$AWS_KMS_SECRETS_FACETEC_KEY_ID" "openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 | tr -d '\\n'" facetec_public_key.pem
 
+# Master key of the stored images' encryption (Mongo FLE, `local` provider): 96 random bytes.
+# Only express and java get it, read when they start.
+generate_once facesign fle_master_key "$AWS_KMS_FLE_ARN" "openssl rand -base64 96 | tr -d '\\n'"
+
 # Public facetec sdk key is stored unencrypted in the bucket
 aws s3 cp "s3://$S3_SECRETS_BUCKET/facesign/facetec_public_key.pem" "$HOME_FACESIGN_SERVICE/facetec_public_key.pem" --region "$S3_SECRETS_REGION"
 
@@ -108,10 +112,10 @@ setup_clock_sync
 export HOME=/home/deploy
 # node directly, not `npm start`: s6-supervise signals its direct child, and an
 # npm wrapper would leak the node process on restart and keep holding the port.
-s6_service express 'cd "$HOME_FACESIGN_SERVICE" && export NODE_ENV=production && exec node index.ts'
+s6_service express 'cd "$HOME_FACESIGN_SERVICE" && export NODE_ENV=production FLE_MASTER_KEY="$(cat /run/secrets/fle_master_key)" && exec node index.ts'
 s6_service uls     'cd "$HOME_FACETEC_USAGE_LOGS" && exec node index.js start'
 # Java's AWS SDK (MONGODB-AWS auth) reads IMDS via the metadata proxy from shared/basic.ash
-s6_service java    'cd "$HOME_FACETEC_CUSTOM_SERVER/deploy" && export AWS_EC2_METADATA_SERVICE_ENDPOINT=http://127.0.0.2 && sleep 5 && exec bash run.ash'
+s6_service java    'cd "$HOME_FACETEC_CUSTOM_SERVER/deploy" && export AWS_EC2_METADATA_SERVICE_ENDPOINT=http://127.0.0.2 FLE_MASTER_KEY="$(cat /run/secrets/fle_master_key)" && sleep 5 && exec bash run.ash'
 s6_service caddy   'cd /home/deploy && exec caddy run --config /home/deploy/Caddyfile --adapter caddyfile'
 s6_service node    'exec node_exporter --no-collector.kernel_hung'
 s6_service vector  'exec vector --config /etc/vector/vector.yaml'

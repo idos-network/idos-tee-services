@@ -1,4 +1,3 @@
-import { defaultProvider } from "@aws-sdk/credential-provider-node";
 import { createFle } from "@idos/tee-common/fle.ts";
 import { Binary, ClientEncryption, type Db, MongoClient, MongoServerError } from "mongodb";
 import {
@@ -6,6 +5,7 @@ import {
   DB_NAME,
   FACETEC_DB_NAME,
   FACETEC_SESSION_COLLECTION,
+  FLE_MASTER_KEY,
   MONGO_URI,
 } from "../env.ts";
 
@@ -22,9 +22,9 @@ const fle = createFle({
   client,
   ClientEncryption,
   Binary,
-  credentialsProvider: defaultProvider(),
+  localMasterKey: Buffer.from(FLE_MASTER_KEY, "base64"),
   keyDb: "facetec-server-encryption",
-  keyAlias: "fle-images-encryption",
+  keyAlias: "fle-images-encryption-v2",
 });
 
 export async function connectDB() {

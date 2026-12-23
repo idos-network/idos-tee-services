@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@aws-sdk/credential-provider-node", () => ({
-  defaultProvider: () => async () => ({
-    accessKeyId: "a",
-    secretAccessKey: "b",
-    sessionToken: "c",
-  }),
+const h = vi.hoisted(() => ({
+  clientEncryptionCtor: vi.fn(),
+  getKeyByAltName: vi.fn(
+    async (_alias: string): Promise<{ _id: string } | null> => ({ _id: "data-key-id" }),
+  ),
+  createDataKey: vi.fn(async () => "data-key-id"),
 }));
 
 vi.mock("mongodb", () => {
@@ -30,8 +30,11 @@ vi.mock("mongodb", () => {
       });
     },
     ClientEncryption: class {
-      getKeyByAltName = async () => ({ _id: "data-key-id" });
-      createDataKey = async () => "data-key-id";
+      constructor(...args: unknown[]) {
+        h.clientEncryptionCtor(...args);
+      }
+      getKeyByAltName = h.getKeyByAltName;
+      createDataKey = h.createDataKey;
       encrypt = async (value: string) => Buffer.from(value);
       decrypt = async (value: { buffer: Buffer }) => value.buffer;
     },
@@ -39,9 +42,35 @@ vi.mock("mongodb", () => {
 });
 
 const { Binary } = await import("mongodb");
-// setup.ts mocks providers/db.ts for the route tests; this file wants the real one
-const { connectDB } =
-  await vi.importActual<typeof import("../../providers/db.ts")>("../../providers/db.ts");
+// setup.ts mocks providers/db.ts for the route tests; this file wants the real one.
+// Fresh on every call: db.ts memoizes the ClientEncryption and the data key id.
+async function importDb() {
+  vi.resetModules();
+  return vi.importActual<typeof import("../../providers/db.ts")>("../../providers/db.ts");
+}
+
+const { connectDB } = await importDb();
+
+describe("data key", () => {
+  it("is opened with the local master key only, without AWS credentials", async () => {
+    const { connectDB } = await importDb();
+    await connectDB();
+
+    expect(h.clientEncryptionCtor).toHaveBeenCalledOnce();
+    const options = h.clientEncryptionCtor.mock.calls[0]?.[1];
+    expect(options.kmsProviders).toEqual({ local: { key: Buffer.alloc(96, 1) } });
+    expect(options).not.toHaveProperty("credentialProviders");
+    expect(h.getKeyByAltName).toHaveBeenCalledExactlyOnceWith("fle-images-encryption-v2");
+  });
+
+  it("is never created here", async () => {
+    h.getKeyByAltName.mockResolvedValueOnce(null);
+    const { connectDB } = await importDb();
+
+    await expect(connectDB()).rejects.toThrow("does not exist");
+    expect(h.createDataKey).not.toHaveBeenCalled();
+  });
+});
 
 describe("decrypt", () => {
   const ciphertext = Buffer.from("ciphertext");
