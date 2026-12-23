@@ -1,11 +1,11 @@
 diff --git a/pom.xml b/pom.xml
-index 135157b..d3b88ae 100644
+index 6b51652..309e09c 100644
 --- a/pom.xml
 +++ b/pom.xml
 @@ -21,7 +21,7 @@
            <groupId>com.facetec.servercore</groupId>
            <artifactId>server</artifactId>
-           <version>10.1.21</version>
+           <version>10.1.39</version>
 -<scope>provided</scope>
 +          <scope>provided</scope>
          </dependency>
@@ -60,9 +60,9 @@ index 135157b..d3b88ae 100644
      <dependency>
        <groupId>commons-codec</groupId>
        <artifactId>commons-codec</artifactId>
-@@ -160,6 +186,13 @@
-         <artifactId>httpcore5-h2</artifactId>
-         <version>5.4.3</version>
+@@ -155,6 +181,13 @@
+         <artifactId>jackson-databind</artifactId>
+         <version>2.23.1</version>
        </dependency>
 +      <dependency>
 +        <groupId>io.micrometer</groupId>
