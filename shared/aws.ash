@@ -2,8 +2,9 @@
 # shellcheck shell=dash
 
 # AWS calls of the boot scripts. enclave, entropy and proxy run them with the node CLI of
-# @idos/nitro-nsm (packages/nitro-nsm/aws.ts) and ship no AWS CLI; facesign still has AWS CLI v2.
-AWS_NODE_CLI=/app/packages/nitro-nsm/aws.ts
+# @idos/nitro-nsm (packages/nitro-nsm/aws.ts) and ship no AWS CLI; facesign still has AWS CLI v2
+# and uses it for everything but kms_decrypt. Its image sets AWS_NODE_CLI, the workspace isn't /app.
+AWS_NODE_CLI=${AWS_NODE_CLI:-/app/packages/nitro-nsm/aws.ts}
 
 has_aws_cli() {
   command -v aws > /dev/null
@@ -40,35 +41,40 @@ kms_encrypt() {
 
 # kms_decrypt <base64 ciphertext> - prints the base64 plaintext.
 #
-# Without AWS CLI, aws.ts sends this enclave's attestation document from /dev/nsm as Recipient
-# (it needs the NSM addon: enclave-service, proxy-service). KMS then returns the plaintext only
+# aws.ts sends this enclave's attestation document from /dev/nsm as Recipient (it needs the NSM
+# addon: enclave-service, proxy-service, facesign-service). KMS then returns the plaintext only
 # encrypted to the attestation's ephemeral key (CiphertextForRecipient), which
 # packages/nitro-nsm/kms-decrypt.ts opens inside the enclave, and the key policy can require
-# kms:RecipientAttestation:PCR0-2. facesign still makes the plain host-role call through AWS CLI.
+# kms:RecipientAttestation:PCR0-2. There is no plain host-role call to fall back to.
 kms_decrypt() {
-  if has_aws_cli; then
-    aws kms decrypt --ciphertext-blob "$1" --output text --query Plaintext --region "$AWS_REGION"
-  else
-    node "$AWS_NODE_CLI" kms-decrypt "$1"
-  fi
+  node "$AWS_NODE_CLI" kms-decrypt "$1"
 }
 
-# generate_once <service> <name> <kms key arn> <command printing the base64 plaintext>
+# generate_once <service> <name> <kms key arn> <command printing the base64 plaintext> [<public key name>]
 #
 # Like the LUKS password, the secret is generated on first boot, KMS-encrypted into S3 as
-# <service>/<name>.enc and decrypted (kms_decrypt, with attestation where the image has the
-# addon) into /run/secrets/<name>, which like all but /mnt/encrypted is enclave RAM. With a
-# PCR-restricted key the plaintext only ever exists inside an attested enclave.
+# <service>/<name>.enc (<name>.enc in the bucket root if <service> is empty) and decrypted
+# (kms_decrypt, with attestation) into /run/secrets/<name>, which like all but /mnt/encrypted
+# is enclave RAM. With a PCR-restricted key the plaintext only ever exists inside an attested
+# enclave. With <public key name>, the secret is a private key in PEM and its public half is
+# uploaded next to it, unencrypted.
 generate_once() {
-  local SERVICE_NAME=$1 NAME=$2 KMS_KEY_ARN=$3 GENERATE=$4
-  local ENC_FILE="$NAME.enc"
+  local NAME=$2 KMS_KEY_ARN=$3 GENERATE=$4 PUBLIC_FILE=${5:-}
+  local ENC_FILE="$NAME.enc" S3_PREFIX="${1:+$1/}" PLAINTEXT
 
   echo "-> Fetching $NAME from S3"
-  if ! s3_get "$SERVICE_NAME/$ENC_FILE" "$ENC_FILE"; then
+  if ! s3_get "$S3_PREFIX$ENC_FILE" "$ENC_FILE"; then
     echo "-> Couldn't download $ENC_FILE from S3, generating a new one"
-    kms_encrypt "$KMS_KEY_ARN" "$(eval "$GENERATE")" > "$ENC_FILE"
-    # A failed download isn't proof the key is missing: never overwrite an existing one
-    s3_put_new "$SERVICE_NAME/$ENC_FILE" "$ENC_FILE"
+    # An assignment of its own, so that a failed command stops the boot
+    PLAINTEXT=$(eval "$GENERATE")
+    kms_encrypt "$KMS_KEY_ARN" "$PLAINTEXT" > "$ENC_FILE"
+    # A failed download isn't proof the key is missing: never overwrite an existing one.
+    # Public half first: a stored private key then always has its public half published.
+    if [ -n "$PUBLIC_FILE" ]; then
+      echo "$PLAINTEXT" | base64 -d | openssl pkey -pubout > "$PUBLIC_FILE"
+      s3_put_new "$S3_PREFIX$PUBLIC_FILE" "$PUBLIC_FILE"
+    fi
+    s3_put_new "$S3_PREFIX$ENC_FILE" "$ENC_FILE"
   fi
 
   mkdir -p -m 700 /run/secrets
