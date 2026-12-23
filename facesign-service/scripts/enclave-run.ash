@@ -17,5 +17,4 @@ sudo nitro-cli run-enclave \
     --cpu-count 14 \
     --memory 60000 \
     --eif-path "$NITRO_CLI_ARTIFACTS/$TARGET_DOCKER_IMAGE.eif" \
-    --attach-console \
 ;
