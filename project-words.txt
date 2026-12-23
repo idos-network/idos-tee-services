@@ -61,6 +61,7 @@ LOGDIR
 luks
 MACBYTES
 makestep
+mongosh
 Multibase
 nacl
 napi

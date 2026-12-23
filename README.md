@@ -159,8 +159,9 @@ unreadable; losing the proxy's `AWS_KMS_ARMED_ARN` key makes all armed records u
 Losing `facesign/fle_master_key.enc` (or facesign's FLE KMS key) makes all stored images unreadable.
 If the file was deleted, the next boot generates another master key and the FaceTec server refuses
 to start with it: restore the file's earlier version (the bucket is versioned) and restart. If there
-is none, the images are lost, and the server starts only after they and the data key
-`fle-images-encryption-v2` are removed, as in step 5 of "Rollout of the FaceSign image key".
+is none, the images are lost. Stop the enclave, run step 5 of "Rollout of the FaceSign image key"
+with `name = "fle-images-encryption-v2"` until "to remove" is 0, delete the data key with
+`vault.deleteOne({ keyAltNames: "fle-images-encryption-v2" })` and start again.
 
 Sessions (enclave-service) and armed records (proxy-service) live in DynamoDB tables named by
 `DYNAMODB_SESSIONS_TABLE` / `DYNAMODB_ARMED_TABLE` in each `config.env`; neither service uses
