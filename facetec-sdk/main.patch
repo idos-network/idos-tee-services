@@ -208,7 +208,7 @@ index 7880f4c..e040612 100644
      }
  
 diff --git a/src/main/java/com/facetec/facetecserver/database/MongoDatabase.java b/src/main/java/com/facetec/facetecserver/database/MongoDatabase.java
-index 57dcd32..b1043ec 100644
+index 57dcd32..b191380 100644
 --- a/src/main/java/com/facetec/facetecserver/database/MongoDatabase.java
 +++ b/src/main/java/com/facetec/facetecserver/database/MongoDatabase.java
 @@ -13,10 +13,15 @@ import com.mongodb.client.MongoClient;
@@ -461,7 +461,7 @@ index 57dcd32..b1043ec 100644
 +
 +            // 96-byte master key, decrypted with the enclave's attestation at boot.
 +            Map<String, Map<String, Object>> kmsProviders = Map.of(
-+                    "local", Map.of("key", Base64.getDecoder().decode(System.getenv("FLE_MASTER_KEY"))));
++                    "local", Map.of("key", Base64.getDecoder().decode(serverConfig.fleMasterKey)));
 +
 +            ClientEncryptionSettings ces = ClientEncryptionSettings.builder()
 +                    .keyVaultMongoClientSettings(mcs)
@@ -709,7 +709,7 @@ index 4dcb018..3e0bb66 100644
                      searchDatabaseExportRootDirectory, search3D3DAccessibilityDatabaseRootDirectory, search3D2DFacePortraitDatabaseRootDirectory, search3D2DKioskPOSDatabaseRootDirectory,
                      search2D2DIDScanPhotoDatabaseRootDirectory, search2D2DProfilePicDatabaseRootDirectory, search2D2DFacePortraitDatabaseRootDirectory, bucketName, faceMapsDirectory, auditTrailImagesDirectory, ocrTemplatesRootDirectory, urcTemplatesRootDirectory, initializeForPostmanTestSuiteWithServer,
 diff --git a/src/main/java/com/facetec/facetecserver/helpers/ServerConfig.java b/src/main/java/com/facetec/facetecserver/helpers/ServerConfig.java
-index 9a0876a..3bc26dc 100644
+index 9a0876a..09e3c7e 100644
 --- a/src/main/java/com/facetec/facetecserver/helpers/ServerConfig.java
 +++ b/src/main/java/com/facetec/facetecserver/helpers/ServerConfig.java
 @@ -15,6 +15,8 @@ public class ServerConfig {
@@ -721,7 +721,15 @@ index 9a0876a..3bc26dc 100644
      public final boolean enableDebugLogging;
  
      public final String usageLogServerUri;
-@@ -78,6 +80,7 @@ public class ServerConfig {
+@@ -72,12 +74,15 @@ public class ServerConfig {
+ 
+     public final FaceTecMatchLevel minimumMatchLevel3D2DMatching;
+ 
++    public final String fleMasterKey;
++
+     public ServerConfig(
+             String database,
+             String mongoDBURI,
              String mongoDBDatabaseName,
              String serverBaseURL,
              int serverPort,
@@ -729,7 +737,7 @@ index 9a0876a..3bc26dc 100644
              boolean enableDebugLogging,
              String deviceKeyIdentifier,
              String serverKey,
-@@ -139,6 +142,7 @@ public class ServerConfig {
+@@ -139,6 +144,7 @@ public class ServerConfig {
  
          this.serverBaseURL = serverBaseURL;
          this.serverPort = serverPort;
@@ -737,6 +745,14 @@ index 9a0876a..3bc26dc 100644
          this.enableDebugLogging = enableDebugLogging;
  
          this.usageLogServerUri = usageLogServerUri;
+@@ -212,5 +218,7 @@ public class ServerConfig {
+         ArrayList<String> officialIDPhotoQualityValidationChecksEnabledTemp = new ArrayList<>(officialIDPhotoQualityValidationChecksEnabledStringList);
+         this.officialIDPhotoQualityValidationChecksEnabled = officialIDPhotoQualityValidationChecksEnabledTemp.toArray(new String[0]);
+         this.shouldSaveOriginalSessionRequests = shouldSaveOriginalSessionRequests;
++
++        this.fleMasterKey = System.getenv("FLE_MASTER_KEY");
+     }
+ }
 diff --git a/src/main/java/com/facetec/facetecserver/jsonobjects/primitives/CallMetadata.java b/src/main/java/com/facetec/facetecserver/jsonobjects/primitives/CallMetadata.java
 index 3506863..5db8396 100644
 --- a/src/main/java/com/facetec/facetecserver/jsonobjects/primitives/CallMetadata.java
