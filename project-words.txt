@@ -31,7 +31,6 @@ dport
 Dversion
 ecparam
 encryptor
-esac
 facesign
 facetec
 facetecserver
