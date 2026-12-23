@@ -1,6 +1,16 @@
 # Copy Vector from a pinned image.
 FROM timberio/vector@sha256:32fd554fdd6dc3c17b5ec8e983e9889f37b0c87fa3c8cc28aa318d69cf34d392 AS vector
 
+# NSM addon of @idos/nitro-nsm (packages/nitro-nsm/src/lib.rs): the attestation document from
+# /dev/nsm, for KMS Decrypt with a Recipient (shared/aws.ash). Built on the Debian release of the
+# final stage, so against its glibc. Crates are pinned with checksums by Cargo.lock.
+FROM rust:1.92-slim-trixie@sha256:bf3368a992915f128293ac76917ab6e561e4dda883273c8f5c9f6f8ea37a378e AS nsm
+
+WORKDIR /build
+COPY packages/nitro-nsm/Cargo.toml packages/nitro-nsm/Cargo.lock ./
+COPY packages/nitro-nsm/src ./src
+RUN cargo build --release --locked
+
 # ---------- Build stage ----------
 FROM debian:trixie-slim AS builder
 
@@ -70,7 +80,7 @@ ARG FACETEC_SDK_BUCKET
 ARG FACETEC_SDK_REGION
 ENV FACETEC_SDK_VERSION=$FACETEC_SDK_VERSION FACETEC_SDK_BUCKET=$FACETEC_SDK_BUCKET FACETEC_SDK_REGION=$FACETEC_SDK_REGION
 
-# Install dependencies
+# Install dependencies. openssl: shared/aws.ash and nitro-nsm/kms-decrypt.ts
 RUN apt-get update && apt-get install -y --no-install-recommends --no-install-suggests \
     ca-certificates \
     chrony \
@@ -86,6 +96,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends --no-install-su
     nbd-client \
     net-tools \
     openssh-server \
+    openssl \
     s6 \
     socat \
     && update-ca-certificates \
@@ -148,6 +159,8 @@ ENV HOME_FACETEC_USAGE_LOGS=/home/FaceTec_Usage_Logs_Server
 # pnpm workspace root; the service itself lives in its facesign-service subdirectory
 ENV HOME_FACESIGN_WORKSPACE=/home/FaceSign_Service
 ENV HOME_FACESIGN_SERVICE=$HOME_FACESIGN_WORKSPACE/facesign-service
+# KMS/S3 CLI of the boot scripts (shared/aws.ash)
+ENV AWS_NODE_CLI=$HOME_FACESIGN_WORKSPACE/packages/nitro-nsm/aws.ts
 
 # Don't copy server core, ocr or urc templates they will be fetched from S3 at runtime
 COPY --from=builder /home/FaceTec_Custom_Server $HOME_FACETEC_CUSTOM_SERVER
@@ -198,6 +211,9 @@ RUN sed -i 's#usageLogsDirectory: ""#usageLogsDirectory: "/mnt/encrypted/usage-l
 WORKDIR $HOME_FACESIGN_WORKSPACE
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages ./packages
+COPY --from=nsm /build/target/release/libnitro_nsm.so ./packages/nitro-nsm/nitro-nsm.node
+# A libc mismatch fails the build here, not the boot
+RUN node -e 'require("./packages/nitro-nsm/nitro-nsm.node")'
 COPY facesign-service ./facesign-service
 # copy, not hardlink: nitro-cli's linuxkit turns tar hardlinks into symlinks, so a .js that
 # pnpm deduplicated with an identical .d.ts can end up as a symlink to the .d.ts and Node refuses it

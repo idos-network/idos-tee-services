@@ -18,6 +18,7 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@idos/nitro-nsm": "workspace:*",
     "@idos/tee-common": "workspace:*",
     "@aws-sdk/credential-provider-node": "^3.972.97",
     "@aws-sdk/credential-providers": "^3.1169.0",

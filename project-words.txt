@@ -51,6 +51,7 @@ keyrings
 letsencrypt
 libavcodec
 libavutil
+libc
 libgomp
 libmongocrypt
 libnacl

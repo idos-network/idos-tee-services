@@ -392,6 +392,9 @@ importers:
       '@aws-sdk/credential-providers':
         specifier: ^3.1169.0
         version: 3.1169.0
+      '@idos/nitro-nsm':
+        specifier: workspace:*
+        version: link:../packages/nitro-nsm
       '@idos/tee-common':
         specifier: workspace:*
         version: link:../packages/tee-common

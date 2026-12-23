@@ -67,13 +67,14 @@ an `id`; `DELETE /arm/{id}` disarms. The host then calls `ANY /proxy/{id}/<vendo
 checks the allowlist, builds the vendor authorization (`proxy-service/providers/vendors/`) and
 passes the vendor response through. Call examples: [`proxy-service/README.md`](proxy-service/README.md).
 
-## KMS decrypt with Nitro attestation (enclave-service, proxy-service)
+## KMS decrypt with Nitro attestation (enclave-service, proxy-service, facesign-service)
 
 The enclave has no AWS identity of its own: it borrows the host's instance role over the
 IMDS vsock proxy. A plain `kms:Decrypt` with those credentials works from the host just as
 well, so whoever controls the host could decrypt the LUKS password and the FLE keys. To stop
-that, enclave-service decrypts with an attestation document, and the KMS key policy
-(infra, `lib/enclave-tee/kms.tf`, `enclave_measurements`) can require the PCRs of our EIF.
+that, these services decrypt with an attestation document, and the KMS key policy
+(infra, for enclave-service `lib/enclave-tee/kms.tf`, `enclave_measurements`) can require the
+PCRs of our EIF.
 
 ### How the enclave gets and uses its attestation
 
@@ -82,7 +83,8 @@ that, enclave-service decrypts with an attestation document, and the KMS key pol
   one call is a Rust addon (`src/lib.rs`, a napi wrapper around AWS's
   [aws-nitro-enclaves-nsm-api](https://github.com/aws/aws-nitro-enclaves-nsm-api) crate,
   trimmed from [aws-nitro-enclaves-nsm-node](https://github.com/PrivadoID/aws-nitro-enclaves-nsm-node)).
-  The `nsm` stage of `enclave-service/Dockerfile` builds it with `cargo build --locked`;
+  The `nsm` stage of each service's Dockerfile builds it with `cargo build --locked` (on Alpine,
+  for facesign-service on Debian, to match the libc of its image);
   `Cargo.lock` pins every crate with its checksum. The hypervisor signs the document, and it
   contains PCR0-2 of the running EIF plus a fresh RSA public key generated inside the enclave.
 - That document goes into `kms:Decrypt` as `Recipient`. KMS checks the signature, evaluates
@@ -134,10 +136,16 @@ What decrypts this way (`kms_decrypt` in `shared/aws.ash`, which runs `packages/
   is in CloudTrail with its `armedId`. A key policy change stops new unwraps once KMS has
   propagated it (eventually consistent); keys unwrapped before that stay usable for up to 10
   more minutes.
-- facesign-service keeps the plain host-role `aws kms decrypt` (AWS CLI) in `kms_decrypt`.
-  entropy-service has no NSM addon, so its `kms_decrypt` through `aws.ts` fails until it is
-  reworked. Their keys live in other infra modules (`lib/entropy-tee`, `lib/facesign-tee`) and
-  aren't PCR-restricted.
+- facesign-service does the same for its LUKS password (`facesign/luks_entropy_password.enc`), the
+  FaceTec private key (`facesign/facetec_private_key.pem.enc`) and the JWT signing key
+  (`jwt_token_private.pem.enc`, in the bucket root). The two private keys are generated once
+  (`facesign-service/scripts/run.ash`) and their public halves are stored next to them,
+  unencrypted. AWS CLI stays in the image for S3 and `kms encrypt`. What stays plain: the
+  key that encrypts the images (Mongo FLE, in the Java server and
+  `facesign-service/providers/db.ts`) is still unwrapped with the host role. The keys live in
+  `lib/facesign-tee` and aren't PCR-restricted yet, see "Rollout of facesign-service".
+- entropy-service has no NSM addon, so its `kms_decrypt` through `aws.ts` fails until it is
+  reworked. Its keys live in `lib/entropy-tee` and aren't PCR-restricted.
 
 Losing `enclave/fle_master_key.enc` (or the enclave's FLE KMS key) makes all stored sessions
 unreadable; losing the proxy's `AWS_KMS_ARMED_ARN` key makes all armed records unreadable.
@@ -202,6 +210,42 @@ but doesn't prove where they came from. To close it (`lib/enclave-tee`):
 3. `terraform plan` + apply. From now on, add each new EIF's PCRs to `enclave_measurements`
    before deploying it, and drop the old ones afterwards.
 
+### Rollout of facesign-service
+
+The image goes first, the key policy second. The other way round, the running image could no
+longer decrypt its secrets at the next start. Staging first, then production.
+
+1. Before building, check that the secrets bucket holds `facesign/luks_entropy_password.enc`,
+   `facesign/facetec_private_key.pem.enc`, `facesign/facetec_public_key.pem`,
+   `jwt_token_private.pem.enc` and `jwt_token_public.pem`. If one is missing, stop and find out
+   why. Copy the current `idos-facetec.eif` aside, because `enclave-build.ash` deletes it.
+2. Build and start with `facesign-service/scripts/enclave-build.ash` and `enclave-run.ash`. The
+   enclave runs outside debug mode, so output before s6 starts isn't visible anywhere: a failed
+   boot shows as an enclave missing from `nitro-cli describe-enclaves` and a failing health
+   check. To see the output, start the same file once by hand with `--attach-console`. That works
+   only until the key policy requires PCRs.
+3. Check that:
+   - `nitro-cli describe-enclaves` shows `Flags: NONE`
+   - `/health` answers and logs arrive in Loki
+   - a liveness call works
+   - a FaceSign token still verifies in entropy-service
+   - none of the five objects has a new version
+   - CloudTrail shows the `Decrypt` calls on the LUKS, FaceTec and JWT keys with recipient
+     attestation data
+4. Only then change infra: require PCR0-2 for `kms:Decrypt` on those three keys, the way
+   `lib/enclave-tee/kms.tf` does. The FLE key shares their policy document (`facesign_enclave`)
+   and has to stay open, so it needs its own first. Take the PCRs from the host's build of the
+   deployed file; a rebuild gives different ones.
+5. Way back: before step 4, start the saved `.eif`. After step 4, revert the key policy first,
+   then start the old file.
+
+A boot never replaces a stored key: if the download fails, the upload of the new key is refused
+and the boot stops. Start it again. The public half is uploaded before the private one, so when a
+first boot fails between the two uploads, every later boot stops at the refused public upload.
+Confirm that the private key's `.enc` really doesn't exist, delete the orphaned public file
+(`facesign/facetec_public_key.pem` or `jwt_token_public.pem`; it protects nothing yet) and start
+again. If the `.enc` does exist, don't delete anything: the download is what fails.
+
 ### Infra changes this needs
 
 `lib/enclave-tee/iam.tf`, `aws_iam_role_policy.enclave_s3_access`: add
@@ -245,7 +289,8 @@ records to migrate: delete `proxy/fle_master_key.enc` if it exists.
 5. `ssh ec2-user@"$(cd terraform; terraform output -raw ec2_public_ip)" sudo reboot`
 6. `ssh ec2-user@"$(cd terraform; terraform output -raw ec2_public_ip)" bash server/facesign-service/scripts/enclave-run.ash`
 
-This should boot the enclave in debug mode and stream its stdout.
+This boots the enclave outside debug mode, so there is no console to read. The logs go to Loki
+through vector, see "Rollout of facesign-service" for the checks and for debugging a failed boot.
 
 > ⚠️💸 Warning 💸⚠️
 >
