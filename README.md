@@ -140,15 +140,27 @@ What decrypts this way (`kms_decrypt` in `shared/aws.ash`, which runs `packages/
   FaceTec private key (`facesign/facetec_private_key.pem.enc`) and the JWT signing key
   (`jwt_token_private.pem.enc`, in the bucket root). The two private keys are generated once
   (`facesign-service/scripts/run.ash`) and their public halves are stored next to them,
-  unencrypted. AWS CLI stays in the image for S3 and `kms encrypt`. What stays plain: the
-  key that encrypts the images (Mongo FLE, in the Java server and
-  `facesign-service/providers/db.ts`) is still unwrapped with the host role. The keys live in
+  unencrypted. AWS CLI stays in the image for S3 and `kms encrypt`. The keys live in
   `lib/facesign-tee` and aren't PCR-restricted yet, see "Rollout of facesign-service".
+- FaceSign's image master key, `facesign/fle_master_key.enc`: 96 random bytes, generated once and
+  KMS-encrypted with facesign's FLE key (`AWS_KMS_FLE_ARN`). It's decrypted at boot into
+  `/run/secrets` and passed only to the FaceTec server and the express service as
+  `FLE_MASTER_KEY`. Both use it as the `local` provider of Mongo FLE, so neither calls KMS for
+  images. It wraps the data key `fle-images-encryption-v2` in
+  `facetec-server-encryption.__keyVault`. The FaceTec server creates that data key when it's
+  missing and encrypts an empty value at every start, so with a wrong master key it exits instead
+  of failing at the first stored image. Node (`facesign-service/providers/db.ts`) only decrypts and
+  never creates the key.
 - entropy-service has no NSM addon, so its `kms_decrypt` through `aws.ts` fails until it is
   reworked. Its keys live in `lib/entropy-tee` and aren't PCR-restricted.
 
 Losing `enclave/fle_master_key.enc` (or the enclave's FLE KMS key) makes all stored sessions
 unreadable; losing the proxy's `AWS_KMS_ARMED_ARN` key makes all armed records unreadable.
+Losing `facesign/fle_master_key.enc` (or facesign's FLE KMS key) makes all stored images unreadable.
+If the file was deleted, the next boot generates another master key and the FaceTec server refuses
+to start with it: restore the file's earlier version (the bucket is versioned) and restart. If there
+is none, the images are lost, and the server starts only after they and the data key
+`fle-images-encryption-v2` are removed, as in step 5 of "Rollout of the FaceSign image key".
 
 Sessions (enclave-service) and armed records (proxy-service) live in DynamoDB tables named by
 `DYNAMODB_SESSIONS_TABLE` / `DYNAMODB_ARMED_TABLE` in each `config.env`; neither service uses
@@ -233,9 +245,9 @@ longer decrypt its secrets at the next start. Staging first, then production.
    - CloudTrail shows the `Decrypt` calls on the LUKS, FaceTec and JWT keys with recipient
      attestation data
 4. Only then change infra: require PCR0-2 for `kms:Decrypt` on those three keys, the way
-   `lib/enclave-tee/kms.tf` does. The FLE key shares their policy document (`facesign_enclave`)
-   and has to stay open, so it needs its own first. Take the PCRs from the host's build of the
-   deployed file; a rebuild gives different ones.
+   `lib/enclave-tee/kms.tf` does. The FLE key shares their policy document (`facesign_enclave`),
+   so all four change together, in step 7 of "Rollout of the FaceSign image key". Take the PCRs
+   from the host's build of the deployed file; a rebuild gives different ones.
 5. Way back: before step 4, start the saved `.eif`. After step 4, revert the key policy first,
    then start the old file.
 
@@ -246,7 +258,92 @@ Confirm that the private key's `.enc` really doesn't exist, delete the orphaned 
 (`facesign/facetec_public_key.pem` or `jwt_token_public.pem`; it protects nothing yet) and start
 again. If the `.enc` does exist, don't delete anything: the download is what fails.
 
+### Rollout of the FaceSign image key
+
+Images stored before this deploy are given up: they are removed, not re-encrypted. Enrollments,
+matching and login keep working without them. Relay doesn't: a session whose selfie is gone and that
+has no idOS credential yet can't be finished, and its client APIs that return a selfie or KYC data
+fail for sessions of the last 14 days. Staging first, then production.
+
+1. "Rollout of facesign-service" is done up to its step 3. Copy the running `idos-facetec.eif`
+   aside, because `enclave-build.ash` deletes it.
+2. Infra: let the instance role read and write `facesign/fle_master_key.enc` (see "Infra changes
+   this needs"). `config.env` stays as it is.
+3. Relay: count the sessions with a selfie id from the last 14 days and no idOS credential yet, and
+   tell whoever runs relay. Go on only if losing them is acceptable.
+4. Build with `facesign-service/scripts/enclave-build.ash`. It stops the running enclave, which has
+   to stay stopped until step 6: the previous image would keep storing images under the old key.
+5. Remove the old images. Connect with `mongosh` as in infra's `docs/documentdb-iam-auth.md`. This
+   part only counts, so it can also be run earlier:
+
+   ```javascript
+   use facetec-sdk-data
+   const name = "fle-images-encryption"
+   const vault = db.getSiblingDB("facetec-server-encryption").getCollection("__keyVault")
+   const id = [...vault.findOne({ keyAltNames: name })._id.buffer]
+   const fields = ["data.auditTrailImage", "data.officialIDPhotoImage", "data.auditTrailImageSequence"]
+   // Bytes 1 to 16 of an encrypted value are its data key's id; Java stores bytes as signed numbers
+   const underKey = f => Object.fromEntries(id.map((b, i) => [`${f}.data.${i + 1}`, b > 127 ? b - 256 : b]))
+   const count = () => fields.forEach(f => print(f, "to remove:", db.Session.countDocuments(underKey(f)), "all encrypted:", db.Session.countDocuments({ [f + ".type"]: 6 }), "other form:", db.Session.countDocuments({ [f]: { $type: "binData" } })))
+   count()
+   ```
+
+   On the first deploy "to remove" must equal "all encrypted" and "other form" must be 0. Otherwise
+   stop and find out why. Then:
+
+   ```javascript
+   fields.forEach(f => printjson(db.Session.updateMany(underKey(f), { $unset: { [f]: "" } })))
+   count()
+   ```
+
+   Every number must now be 0. The command removes only these three fields, only where they are
+   encrypted under the named key, and can be run again.
+6. Start with `enclave-run.ash` and check that:
+   - `/health` answers
+   - `__keyVault` has `fle-images-encryption-v2` with `masterKey.provider: "local"`
+   - a user enrolled before the deploy can still log in and be matched
+   - a selfie stored now comes back, and the count of step 5, in a new `mongosh` session with `name`
+     set to `fle-images-encryption-v2`, finds it
+   - after a restart both still work
+7. Infra: require PCR0-2 for `kms:Decrypt` on the FLE key together with the other three facesign
+   keys (step 4 of "Rollout of facesign-service"). In production do it between steps 4 and 6, with
+   the new build's PCRs, so the host can never open the master key. On staging do it after step 6,
+   because a failed boot can't be debugged with `--attach-console` once it applies.
+
+If the order goes wrong:
+
+- The new image started before step 5: matching and duplicate search fail for users enrolled with a
+  selfie in the last 14 days, and old selfies answer 500. Run step 5; nothing else is damaged.
+- Step 5 ran while the previous image still worked: it stores more images under the old key. Stop it
+  and run step 5 again.
+
+Way back:
+
+1. If the policy of the facesign keys already requires PCRs, revert that first.
+2. Stop the enclave and run step 5 with `name = "fle-images-encryption-v2"`: the previous image can't
+   read images stored since the deploy, and enrollments that carry one would fail. In this direction
+   only "to remove" has to reach 0.
+3. Start the saved `.eif`. It uses the old data key, or creates one if that is gone.
+
+Images removed in step 5 don't come back. To deploy again, repeat from step 4.
+
+What can be deleted, and when:
+
+- The old data key, once step 6 is confirmed and "to remove" is 0 for it:
+  `vault.deleteOne({ keyAltNames: "fle-images-encryption" })`. The way back works without it.
+- facesign's FLE KMS key: never. It protects the master key.
+- DocumentDB snapshots from before the deploy hold old images for up to 30 days. After restoring
+  one, run step 5 before starting the new image.
+
+The host can still write to the database, so it could give the new name to a data key it knows. That
+is the same kind of limit as the one for the secrets in S3 above.
+
 ### Infra changes this needs
+
+`lib/facesign-tee/iam.tf`, `aws_iam_role_policy.facesign_s3_access`: add
+`"${aws_s3_bucket.secrets.arn}/facesign/fle_master_key.enc"` to `ReadConfigAndSecrets` and
+`WriteGenerateOnceSecrets`, before the image key's deploy. The PCR condition in
+`lib/facesign-tee/kms.tf` comes with step 7 of that rollout.
 
 `lib/enclave-tee/iam.tf`, `aws_iam_role_policy.enclave_s3_access`: add
 `"${var.secrets_bucket_arn}/enclave/fle_master_key.enc"` and
