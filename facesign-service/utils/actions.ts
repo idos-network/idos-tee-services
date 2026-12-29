@@ -17,6 +17,7 @@ export const ACTION_TYPES = [
   "group_resolution_ffr_resolved",
   "group_resolution_new_user_deferred",
   "group_resolution_new_user_enrolled",
+  "invalid_request_body",
   "jwt_verify_error",
   "liveness_request",
   "match_3d_3d_done",

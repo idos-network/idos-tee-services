@@ -82,9 +82,17 @@ export const asyncHandler = (
   };
 };
 
+// Without a JSON content type Express leaves req.body undefined and the handlers can't read it.
+const requireBody: RequestHandler = (req, res, next) => {
+  if (req.method !== "POST" || req.body !== undefined) return next();
+  writeLog("invalid_request_body", { type: "body.missing", status: 400 });
+  res.status(400).json({ errorMessage: "Invalid request body" });
+};
+
 // idOS Relay Routes (JWT bearer — env RELAY_JWT_PUBLIC_KEY PEM / openapi.yaml)
 const relayRouter: Router = express.Router();
 relayRouter.use(relayJwtAuthMiddleware);
+relayRouter.use(requireBody);
 relayRouter.post("/liveness", asyncHandler(liveness));
 relayRouter.post("/uniqueness", asyncHandler(uniqueness));
 relayRouter.post("/match", asyncHandler(match));
@@ -94,6 +102,7 @@ app.use("/relay", relayRouter);
 
 // FaceSign routes
 const faceSignRouter: Router = express.Router();
+faceSignRouter.use(requireBody);
 faceSignRouter.post("/", asyncHandler(faceSignLogin));
 faceSignRouter.post("/confirmation", asyncHandler(faceSignConfirmation));
 app.use("/facesign", faceSignRouter);
@@ -181,6 +190,15 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
     return res.status(500).json({
       errorMessage: err.message,
     });
+  }
+
+  // Errors of express.json() (malformed JSON, too large, bad charset...) are the client's.
+  // Log neither err nor err.message: both quote the body, which can hold face data.
+  const { expose, status, type } = err as { expose?: boolean; status?: number; type?: string };
+  if (expose && status && status >= 400 && status < 500) {
+    writeLog("invalid_request_body", { type, status });
+
+    return res.status(status).json({ errorMessage: "Invalid request body" });
   }
 
   writeLog("general_error", {
