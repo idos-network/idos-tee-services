@@ -9,6 +9,7 @@ info:
     - **200** — FaceTec session continuation (`responseBlob` for the SDK); see `SessionStartResponse`.
     - **201** — Successful completion for that operation (enrollment/match/doc match, etc.).
     - **400** — Recoverable client/session error (liveness not proven, match failed, invalid token, etc.).
+    - **4xx** with only `errorMessage: Invalid request body` — the body is not readable JSON (**400**), is too large (**413**) or has an unsupported charset or encoding (**415**).
     - **409** — Non-recoverable conflict (e.g. duplicate face-vector in uniqueness, user already exists on confirmation).
     - **500** — FaceTec API or internal server error.
 
